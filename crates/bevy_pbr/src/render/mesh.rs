@@ -2755,6 +2755,8 @@ pub fn collect_meshes_for_gpu_building(
 /// All data needed to construct a pipeline for rendering 3D meshes.
 #[derive(Resource, Clone)]
 pub struct MeshPipeline {
+    /// Whether a custom point light module was registered.
+    pub custom_point_lights: bool,
     /// A reference to all the mesh pipeline view layouts.
     pub view_layouts: MeshPipelineViewLayouts,
     pub clustered_forward_buffer_binding_type: BufferBindingType,
@@ -2793,6 +2795,7 @@ pub struct MeshPipeline {
 
 fn init_mesh_pipeline(
     mut commands: Commands,
+    custom_point_lights: Option<Res<CustomPointLightShader>>,
     render_device: Res<RenderDevice>,
     render_adapter: Res<RenderAdapter>,
     view_layouts: Res<MeshPipelineViewLayouts>,
@@ -2804,6 +2807,7 @@ fn init_mesh_pipeline(
         render_device.get_supported_read_only_binding_type(CLUSTERED_FORWARD_STORAGE_BUFFER_COUNT);
 
     let res = MeshPipeline {
+        custom_point_lights: custom_point_lights.is_some(),
         view_layouts: view_layouts.clone(),
         clustered_forward_buffer_binding_type,
         mesh_layouts: MeshLayouts::new(&render_device, &render_adapter),
@@ -3397,6 +3401,9 @@ impl SpecializedMeshPipeline for MeshPipeline {
 
         // Let the shader code know that it's running in a mesh pipeline.
         shader_defs.push("MESH_PIPELINE".into());
+        if self.custom_point_lights {
+            shader_defs.push("CUSTOM_POINT_LIGHTS".into());
+        }
 
         shader_defs.push("VERTEX_OUTPUT_INSTANCE_INDEX".into());
 

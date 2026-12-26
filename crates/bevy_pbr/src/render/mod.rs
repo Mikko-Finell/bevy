@@ -1,3 +1,4 @@
+mod custom_point_light;
 mod fog;
 mod gpu_preprocess;
 mod light;
@@ -7,6 +8,7 @@ mod mesh_view_bindings;
 mod morph;
 pub(crate) mod skin;
 
+pub use custom_point_light::*;
 pub use fog::*;
 pub use gpu_preprocess::*;
 pub use light::*;

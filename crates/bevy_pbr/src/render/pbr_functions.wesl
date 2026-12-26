@@ -24,6 +24,7 @@ import package::render::view_transformations::{position_world_to_ndc};
 import bevy_render::maths::{E, powsafe};
 
 @if(STANDARD_MATERIAL_SPECULAR_TRANSMISSION) import package::transmission;
+@if(CUSTOM_POINT_LIGHTS) import package::render::custom_point_light;
 
 @if(IRRADIANCE_VOLUME) import package::light_probe::irradiance_volume;
 
@@ -459,11 +460,21 @@ fn apply_pbr_lighting(
     @if(CONTACT_SHADOWS)
     let contact_shadow_enabled = contact_shadow_steps > 0u;
 
+    // Defer indirect point lights until all direct contributions are available.
+    @if(CUSTOM_POINT_LIGHTS)
+    var first_indirect = clusterable_object_index_ranges.first_spot_light_index_offset;
+
     // Point lights (direct)
     for (var i: u32 = clusterable_object_index_ranges.first_point_light_index_offset;
             i < clusterable_object_index_ranges.first_spot_light_index_offset;
             i = i + 1u) {
         let light_id = clustering::get_clusterable_object_id(i);
+        @if(CUSTOM_POINT_LIGHTS)
+        if (view_bindings::clustered_lights.data[light_id].flags &
+                mesh_view_types::POINT_LIGHT_FLAGS_CUSTOM_INDIRECT_BIT) != 0u {
+            first_indirect = min(first_indirect, i);
+            continue;
+        }
 
         // If we're lightmapped, disable diffuse contribution from the light if
         // requested, to avoid double-counting light.
@@ -844,6 +855,16 @@ fn apply_pbr_lighting(
         transmitted_light *= transmittance;
     }
 }
+
+    @if(CUSTOM_POINT_LIGHTS)
+    for (var i = first_indirect; i < clusterable_object_index_ranges.first_spot_light_index_offset; i++) {
+        let light_id = clustering::get_clusterable_object_id(i);
+        if (view_bindings::clustered_lights.data[light_id].flags &
+                mesh_view_types::POINT_LIGHT_FLAGS_CUSTOM_INDIRECT_BIT) != 0u {
+            indirect_light = custom_point_light::indirect_point_light(light_id, in,
+                clusterable_object_index_ranges, diffuse_color, F0, direct_light, indirect_light);
+        }
+    }
 
     // Total light
     output_color = vec4<f32>(

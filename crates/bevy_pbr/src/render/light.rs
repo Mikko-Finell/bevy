@@ -142,6 +142,8 @@ bitflags::bitflags! {
         const CONTACT_SHADOWS_ENABLED           = 1 << 4;
         const SPOT_LIGHT                        = 1 << 5;
         const RECT_LIGHT                        = 1 << 6;
+        const CUSTOM_DIRECT                     = 1 << 7;
+        const CUSTOM_INDIRECT                   = 1 << 8;
         const NONE                              = 0;
         const UNINITIALIZED                     = 0xFFFF;
     }
@@ -1083,6 +1085,7 @@ pub fn prepare_lights(
     ),
     (
         mut point_lights,
+        custom_point_lights,
         changed_point_lights,
         directional_lights,
         rect_lights,
@@ -1096,6 +1099,7 @@ pub fn prepare_lights(
             &RenderLayers,
             AnyOf<(&CubemapFrusta, &Frustum)>,
         )>,
+        Query<&CustomPointLight>,
         Query<
             (),
             Or<(
@@ -1303,6 +1307,14 @@ pub fn prepare_lights(
         let light = point_lights.get(*entity).unwrap().2;
 
         let mut flags = PointLightFlags::NONE;
+        if light.spot_light_angles.is_none()
+            && let Ok(shading) = custom_point_lights.get(*entity)
+        {
+            flags |= match shading {
+                CustomPointLight::Direct => PointLightFlags::CUSTOM_DIRECT,
+                CustomPointLight::Indirect => PointLightFlags::CUSTOM_INDIRECT,
+            };
+        }
 
         // Lights are sorted, shadow enabled lights are first
         if light.shadow_maps_enabled

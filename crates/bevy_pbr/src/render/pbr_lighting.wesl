@@ -39,6 +39,7 @@ import package::{
     atmosphere::bruneton_functions::transmittance_lut_r_mu_to_uv,
 };
 import bevy_render::maths::{PI, orthonormalize, quat_rotate};
+@if(CUSTOM_POINT_LIGHTS) import package::render::{custom_point_light, mesh_view_types::POINT_LIGHT_FLAGS_CUSTOM_DIRECT_BIT};
 
 const LAYER_BASE: u32 = 0;
 const LAYER_CLEARCOAT: u32 = 1;
@@ -647,7 +648,6 @@ fn point_light(
     let L = normalize(light_to_frag);
     let distance_square = dot(light_to_frag, light_to_frag);
     let distance = sqrt(distance_square);
-    let rangeAttenuation = getDistanceAttenuation(distance_square, (*light).color_inverse_square_range.w);
 
     // Base layer
 
@@ -762,14 +762,23 @@ fn point_light(
 
     // NOTE: (*light).color.rgb is premultiplied with (*light).intensity / 4 π (which would be the luminous intensity) on the CPU
 
+    var diffuse_NdotL = derived_input.NdotL;
+    var rangeAttenuation = getDistanceAttenuation(distance_square, (*light).color_inverse_square_range.w);
+    @if(CUSTOM_POINT_LIGHTS)
+    if ((*light).flags & POINT_LIGHT_FLAGS_CUSTOM_DIRECT_BIT) != 0u {
+        let cutoff = getRangeFalloff(distance_square, (*light).color_inverse_square_range.w);
+        rangeAttenuation = custom_point_light::distance_attenuation(light_id, distance_square, cutoff);
+        diffuse_NdotL = custom_point_light::diffuse_cosine(light_id, dot(N, L));
+    }
+
     var color_times_NdotL: vec3<f32>;
 @if(STANDARD_MATERIAL_CLEARCOAT)
     // Account for the Fresnel term from the clearcoat darkening the main layer.
     //
     // <https://google.github.io/filament/Filament.md.html#materialsystem/clearcoatmodel/integrationinthesurfaceresponse>
-    color_times_NdotL = (diffuse * derived_input.NdotL + specular_light * specular_derived_input.NdotL * inv_Fc) * inv_Fc + Frc * clearcoat_specular_derived_input.NdotL;
+    color_times_NdotL = (diffuse * diffuse_NdotL + specular_light * specular_derived_input.NdotL * inv_Fc) * inv_Fc + Frc * clearcoat_specular_derived_input.NdotL;
 @else   // STANDARD_MATERIAL_CLEARCOAT
-    color_times_NdotL = diffuse * derived_input.NdotL + specular_light * specular_derived_input.NdotL;
+    color_times_NdotL = diffuse * diffuse_NdotL + specular_light * specular_derived_input.NdotL;
 
     var texture_sample = 1f;
 
