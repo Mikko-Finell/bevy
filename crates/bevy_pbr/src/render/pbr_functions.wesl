@@ -463,6 +463,8 @@ fn apply_pbr_lighting(
     // Defer indirect point lights until all direct contributions are available.
     @if(CUSTOM_POINT_LIGHTS)
     var first_indirect = clusterable_object_index_ranges.first_spot_light_index_offset;
+    @if(CUSTOM_POINT_LIGHTS)
+    var direct_samples: custom_point_light::DirectSamples;
 
     // Point lights (direct)
     for (var i: u32 = clusterable_object_index_ranges.first_point_light_index_offset;
@@ -491,6 +493,14 @@ fn apply_pbr_lighting(
             shadow = shadows::fetch_point_shadow(light_id, in.world_position, in.world_normal, in.frag_coord.xy);
         }
 
+        // Share the cubemap result before screen-space contact shadows and
+        // material response. Each indirect light sees the complete collection.
+        @if(CUSTOM_POINT_LIGHTS)
+        if (view_bindings::clustered_lights.data[light_id].flags &
+                mesh_view_types::POINT_LIGHT_FLAGS_CUSTOM_DIRECT_BIT) != 0u {
+            custom_point_light::record_direct_sample(light_id, in, shadow, &direct_samples);
+        }
+
         @if(CONTACT_SHADOWS && DEPTH_PREPASS)
         if contact_shadow_enabled && (in.flags & MESH_FLAGS_SHADOW_RECEIVER_BIT) != 0u && shadow > 0.0 &&
                 (view_bindings::clustered_lights.data[light_id].flags &
@@ -499,8 +509,11 @@ fn apply_pbr_lighting(
             shadow *= calculate_contact_shadow(in.world_position.xyz, in.frag_coord.xy, L, contact_shadow_steps);
         }
 
-        let light_contrib = lighting::point_light(light_id, &lighting_input, enable_diffuse, true);
-        direct_light += light_contrib * shadow;
+        // The transmitted lobe below has its own receiver and shadow.
+        if shadow > 0.0 {
+            let light_contrib = lighting::point_light(light_id, &lighting_input, enable_diffuse, true);
+            direct_light += light_contrib * shadow;
+        }
 
 @if(STANDARD_MATERIAL_DIFFUSE_TRANSMISSION) {
         // NOTE: We use the diffuse transmissive color, the second Lambertian lobe's calculated
@@ -862,7 +875,7 @@ fn apply_pbr_lighting(
         if (view_bindings::clustered_lights.data[light_id].flags &
                 mesh_view_types::POINT_LIGHT_FLAGS_CUSTOM_INDIRECT_BIT) != 0u {
             indirect_light = custom_point_light::indirect_point_light(light_id, in,
-                clusterable_object_index_ranges, diffuse_color, F0, direct_light, indirect_light);
+                clusterable_object_index_ranges, direct_samples, diffuse_color, F0, direct_light, indirect_light);
         }
     }
 

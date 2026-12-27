@@ -41,13 +41,20 @@ pub struct CustomPointLightBuffer(pub Buffer);
 /// ```text
 /// fn distance_attenuation(id: u32, distance_squared: f32, range_falloff: f32) -> f32
 /// fn diffuse_cosine(id: u32, unclamped_cosine: f32) -> f32
+/// struct DirectSamples { /* application fields */ }
+/// fn record_direct_sample(id: u32, surface: pbr_types::PbrInput,
+///     shadow: f32, samples: ptr<function, DirectSamples>)
 /// fn indirect_point_light(id: u32, surface: pbr_types::PbrInput,
-///     cluster: clustered_forward::ClusterableObjectIndexRanges,
+///     cluster: clustered_forward::ClusterableObjectIndexRanges, samples: DirectSamples,
 ///     diffuse: vec3<f32>, F0: vec3<f32>, direct: vec3<f32>, indirect: vec3<f32>) -> vec3<f32>
 /// ```
 ///
 /// The first function returns the full distance attenuation, including the
-/// supplied smooth range cutoff. The last returns the updated indirect light
+/// supplied smooth range cutoff. Each surface starts with zero-initialized
+/// `DirectSamples`. For every marked direct light, `record_direct_sample`
+/// receives the shadow map visibility before material and contact shading.
+/// Visibility is one if the light has no map or the mesh opts out of shadows.
+/// The last function returns the updated indirect light
 /// before exposure. It runs once per indirect point light in the cluster and
 /// must account for distance, range, and occlusion.
 pub struct CustomPointLightPlugin {
