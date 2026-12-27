@@ -3,6 +3,7 @@ use bevy_asset::{Assets, Handle};
 use bevy_ecs::prelude::*;
 use bevy_render::{
     extract_component::{ExtractComponent, ExtractComponentPlugin},
+    render_resource::Buffer,
     RenderApp,
 };
 use bevy_shader::Shader;
@@ -20,6 +21,16 @@ pub enum CustomPointLight {
     /// and indirect contributions, with access to the light's shadow map.
     Indirect,
 }
+
+/// Optional GPU data shared by the application's custom point lights.
+///
+/// Insert in the render world before [`crate::init_mesh_pipeline_view_layouts`].
+/// The view layout retains this storage buffer and exposes it to the fragment
+/// shader as `mesh_view_bindings::custom_point_light_data`, an array of floats.
+/// The application owns the indexing, capacity and any GPU work to populate
+/// it before shading. Omit the resource to leave the view layout unchanged.
+#[derive(Resource, Clone)]
+pub struct CustomPointLightBuffer(pub Buffer);
 
 /// Registers application-defined point light shading for forward and deferred
 /// PBR. Add after the renderer. Only lights with [`CustomPointLight`] opt in.

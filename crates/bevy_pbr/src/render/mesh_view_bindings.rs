@@ -1,5 +1,5 @@
 use crate::{
-    AreaLightLuts, DfgLut, ScreenSpaceTransmission, ViewFogUniformOffset,
+    AreaLightLuts, CustomPointLightBuffer, DfgLut, ScreenSpaceTransmission, ViewFogUniformOffset,
     ViewLightProbesUniformOffset, ViewLightsUniformOffset, ViewScreenSpaceReflectionsUniformOffset,
 };
 use arrayvec::ArrayVec;
@@ -250,6 +250,7 @@ fn layout_entries(
         irradiance_volume_entries,
         clustered_decal_entries,
         is_oit_supported,
+        ref custom_point_light_buffer,
     }: &MeshPipelineViewLayoutParams,
 ) -> [Vec<BindGroupLayoutEntry>; 2] {
     let mut entries = DynamicBindGroupLayoutEntries::new_with_indices(
@@ -493,6 +494,10 @@ fn layout_entries(
         ));
     }
 
+    if custom_point_light_buffer.is_some() {
+        entries = entries.extend_with_indices(((39, storage_buffer_read_only::<f32>(false)),));
+    }
+
     let mut binding_array_entries = DynamicBindGroupLayoutEntries::new(ShaderStages::FRAGMENT);
     if layout_key.contains(MeshPipelineViewLayoutKey::ENVIRONMENT_MAP) {
         binding_array_entries = binding_array_entries.extend_with_indices((
@@ -525,8 +530,8 @@ fn layout_entries(
 }
 
 /// Parameters needed by [`layout_entries`].
-#[derive(Clone, Copy)]
 struct MeshPipelineViewLayoutParams {
+    custom_point_light_buffer: Option<CustomPointLightBuffer>,
     clustered_forward_buffer_binding_type: BufferBindingType,
     visibility_ranges_buffer_binding_type: BufferBindingType,
     environment_map_entries: [BindGroupLayoutEntryBuilder; 3],
@@ -545,6 +550,7 @@ pub fn init_mesh_pipeline_view_layouts(
     mut commands: Commands,
     render_device: Res<RenderDevice>,
     render_adapter: Res<RenderAdapter>,
+    custom_point_light_buffer: Option<Res<CustomPointLightBuffer>>,
 ) {
     let clustered_forward_buffer_binding_type =
         render_device.get_supported_read_only_binding_type(CLUSTERED_FORWARD_STORAGE_BUFFER_COUNT);
@@ -553,6 +559,7 @@ pub fn init_mesh_pipeline_view_layouts(
 
     let res = MeshPipelineViewLayouts {
         params: Arc::new(MeshPipelineViewLayoutParams {
+            custom_point_light_buffer: custom_point_light_buffer.as_deref().cloned(),
             clustered_forward_buffer_binding_type,
             visibility_ranges_buffer_binding_type,
             environment_map_entries: environment_map::get_bind_group_layout_entries(
@@ -1014,6 +1021,10 @@ pub fn prepare_mesh_view_bind_groups(
                     // `clustered_decal_sampler`
                     (7, render_view_decal_bind_group_entries.sampler),
                 ));
+            }
+
+            if let Some(data) = &mesh_pipeline.view_layouts.params.custom_point_light_buffer {
+                entries = entries.extend_with_indices(((39, data.0.as_entire_binding()),));
             }
 
             let layout = mesh_pipeline.get_view_layout(layout_key);
